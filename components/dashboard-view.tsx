@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Camera, Check, ChevronRight, ClipboardCheck, Eye, FileText, Home, Images, LayoutDashboard, LoaderCircle, LogOut, Map, MapPin, Menu, MessageSquarePlus, Route, Save, Search, Trees, TriangleAlert, UsersRound, X } from "lucide-react";
+import { ArrowRight, BellRing, Camera, Check, ChevronRight, ClipboardCheck, Eye, FileText, Home, Images, LayoutDashboard, LoaderCircle, LogOut, Map, MapPin, Menu, MessageSquarePlus, Route, Save, Search, Trees, TriangleAlert, UsersRound, X } from "lucide-react";
 import { CityLockup } from "./city-lockup";
 import { MascotaApplaza } from "./mascota-applaza";
 import { EvidenceCarousel, type CarouselPhoto } from "./evidence-carousel";
@@ -10,6 +10,7 @@ import type { MaintenancePhoto, MaintenanceTask, Provider, SpaceRecord, UserProf
 import { buildEstimatedDistanceReport, formatEstimatedKm, type EstimatedDistanceReport } from "@/lib/estimated-distance";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { MSG_SERVICE_UNAVAILABLE } from "@/lib/user-messages";
+import { dueArchiveMonths, dueSemesterLabels } from "@/lib/photo-archive";
 import { AuditDashboard } from "./audit-dashboard";
 import { AssistantChat } from "./assistant-chat";
 import { ControlRegister } from "./control-register";
@@ -52,6 +53,8 @@ export function DashboardView({ initialSpaces, providers, currentUser, userProfi
     { key: "providers" as const, label: "Cooperativas activas", value: providers.filter((provider) => provider.active).length, icon: UsersRound, tone: "purple" },
   ];
   // Ordenadas por fecha de carga (si existe): una evidencia de un control pasado, recién cargada, aparece entre las últimas.
+  // Aviso de semestre para archivar: solo para quienes pueden archivar (administración y auditoría).
+  const dueArchive = useMemo(() => canSeeAudit ? dueArchiveMonths(spaces.flatMap((space) => space.photos)) : [], [canSeeAudit, spaces]);
   const latestPhotos = spaces.flatMap((space) => space.photos.map((photo) => ({ ...photo, spaceId: space.id, spaceName: space.name, neighborhood: space.neighborhood }))).sort((left, right) => (right.uploaded_at ?? right.created_at).localeCompare(left.uploaded_at ?? left.created_at));
 
   useEffect(() => {
@@ -124,7 +127,7 @@ export function DashboardView({ initialSpaces, providers, currentUser, userProfi
         <CityLockup compact />
         <button className="mobile-nav-close" onClick={() => setMobileNavOpen(false)} aria-label="Cerrar menú"><X size={20} /></button>
       </div>
-      <AppNav view={view} onChange={changeView} role={currentUser.role} />
+      <AppNav view={view} onChange={changeView} role={currentUser.role} alert={dueArchive.length > 0} />
       {!isAuditorOnly && <button className="mobile-nav-cta" onClick={() => changeView("map")}><Map size={17} />Abrir mapa operativo</button>}
       <div className="mobile-nav-migue">
         <div><strong>Migue de Applaza</strong><span>Tu asistente para el cuidado de los espacios verdes.</span></div>
@@ -138,7 +141,7 @@ export function DashboardView({ initialSpaces, providers, currentUser, userProfi
       <header className="topbar">
         <div className="topbar-title"><span>San Miguel de Tucumán</span><strong>{viewTitle(view, currentUser.role)}</strong></div>
         <button className="topbar-lockup" onClick={() => changeView(isAuditorOnly ? "audit" : "dashboard")} aria-label="Applaza, ir al inicio"><CityLockup priority /></button>
-        <div className="topnav"><AppNav view={view} onChange={changeView} role={currentUser.role} /></div>
+        <div className="topnav"><AppNav view={view} onChange={changeView} role={currentUser.role} alert={dueArchive.length > 0} /></div>
         <div className="user"><span>{currentUser.full_name.slice(0, 2).toUpperCase()}</span><div><strong>{currentUser.full_name}</strong><small>{roleLabel(currentUser.role)}</small></div><button className="logout-button" onClick={signOut} title="Cerrar sesión" aria-label="Cerrar sesión"><LogOut size={17} /></button></div>
         <button ref={menuButtonRef} className="mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Abrir menú" aria-expanded={mobileNavOpen} aria-controls="menu-movil"><Menu size={19} /><span>Menú</span></button>
       </header>
@@ -149,25 +152,26 @@ export function DashboardView({ initialSpaces, providers, currentUser, userProfi
             currentUser={currentUser}
             userProfiles={userProfiles}
             mode={canSeeAudit ? "audit" : "reports"}
+            onPhotosArchived={canSeeAudit ? (photoIds) => { const archived = new Set(photoIds); setSpaces((current) => current.map((space) => space.photos.some((photo) => archived.has(photo.id)) ? { ...space, photos: space.photos.filter((photo) => !archived.has(photo.id)) } : space)); } : undefined}
             onPhotoDeleted={canSeeAudit ? (photoId) => setSpaces((current) => current.map((space) => space.photos.some((photo) => photo.id === photoId) ? { ...space, photos: space.photos.filter((photo) => photo.id !== photoId) } : space)) : undefined}
           />
         : view === "map"
         ? <OperationalMap spaces={spaces} providers={providers} currentUser={currentUser} dataError={dataError} setSpaces={setSpaces} locateSpaceId={locateSpaceId} />
         : view === "control"
           ? <ControlRegister providers={providers} spaces={spaces} />
-          : <Dashboard spaces={spaces} providers={providers} currentUser={currentUser} stats={stats} distanceReport={distanceReport} latestPhotos={latestPhotos} dataError={dataError} onPhoto={addPhoto} onOpenMap={() => changeView("map")} onOpenReports={() => changeView("audit")} onOpenControl={() => changeView("control")} onUpdateSpace={(updated) => setSpaces((current) => current.map((space) => space.id === updated.id ? updated : space))} onLocateSpace={locateFromDashboard} />}
+          : <Dashboard spaces={spaces} providers={providers} currentUser={currentUser} stats={stats} distanceReport={distanceReport} latestPhotos={latestPhotos} dataError={dataError} onPhoto={addPhoto} onOpenMap={() => changeView("map")} onOpenReports={() => changeView("audit")} dueArchive={dueArchive} onOpenControl={() => changeView("control")} onUpdateSpace={(updated) => setSpaces((current) => current.map((space) => space.id === updated.id ? updated : space))} onLocateSpace={locateFromDashboard} />}
       <AssistantChat />
     </main>
     {!isAuditorOnly && <nav className="bottom-nav" aria-label="Navegación inferior">
       <button className={view === "dashboard" ? "active" : ""} aria-current={view === "dashboard" ? "page" : undefined} onClick={() => changeView("dashboard")}><Home /><span>Inicio</span></button>
       <button className={view === "map" ? "active" : ""} aria-current={view === "map" ? "page" : undefined} onClick={() => changeView("map")}><Map /><span>Mapa</span></button>
       <button className={view === "control" ? "active" : ""} aria-current={view === "control" ? "page" : undefined} onClick={() => changeView("control")}><ClipboardCheck /><span>Control</span></button>
-      <button className={view === "audit" ? "active" : ""} aria-current={view === "audit" ? "page" : undefined} onClick={() => changeView("audit")}>{canSeeAudit ? <Eye /> : <FileText />}<span>{canSeeAudit ? "Auditoría" : "Informes"}</span></button>
+      <button className={view === "audit" ? "active" : ""} aria-current={view === "audit" ? "page" : undefined} onClick={() => changeView("audit")}>{canSeeAudit ? <Eye /> : <FileText />}<span>{canSeeAudit ? "Auditoría" : "Informes"}</span>{dueArchive.length > 0 && <i className="nav-alert" aria-label="Semestre para archivar" />}</button>
     </nav>}
   </div>;
 }
 
-function AppNav({ view, onChange, role }: { view: View; onChange: (view: View) => void; role: UserProfile["role"] }) {
+function AppNav({ view, onChange, role, alert = false }: { view: View; onChange: (view: View) => void; role: UserProfile["role"]; alert?: boolean }) {
   const auditorOnly = role === "auditor";
   const canAudit = role === "admin" || role === "auditor";
 
@@ -178,6 +182,7 @@ function AppNav({ view, onChange, role }: { view: View; onChange: (view: View) =
     <button className={view === "audit" ? "active" : ""} onClick={() => onChange("audit")}>
       {canAudit ? <Eye /> : <FileText />}
       {canAudit ? "Auditoria" : "Informes"}
+      {alert && <i className="nav-alert" aria-label="Semestre para archivar" />}
     </button>
   </nav>;
 }
@@ -214,6 +219,7 @@ function Dashboard({
   onPhoto,
   onOpenMap,
   onOpenReports,
+  dueArchive,
   onOpenControl,
   onUpdateSpace,
   onLocateSpace,
@@ -228,6 +234,7 @@ function Dashboard({
   onPhoto: (photo: MaintenancePhoto, spaceId?: string, task?: MaintenanceTask) => void;
   onOpenMap: () => void;
   onOpenReports: () => void;
+  dueArchive: Array<{ month: string; photos: number }>;
   onOpenControl: () => void;
   onUpdateSpace: (space: SpaceRecord) => void;
   onLocateSpace: (space: SpaceRecord) => void;
@@ -276,6 +283,7 @@ function Dashboard({
         <path className="wave-white" d="M0 110V100c260 10 520 8 780-8 160-10 300-14 420-8v26z" />
       </svg>
     </section>
+    {dueArchive.length > 0 && <div className="archive-notice" role="status"><BellRing size={18} /><div><strong>Hay un semestre para archivar</strong><span>{dueArchive.reduce((total, item) => total + item.photos, 0)} fotos de {dueSemesterLabels(dueArchive).join(" y ")} esperan su informe mensual en Auditoría.</span></div><button onClick={onOpenReports}>Ir a Auditoría</button></div>}
     <nav className="quick-access" aria-label="Accesos rápidos">
       {quickAccess.map(({ key, title, detail, icon: Icon, tone, onClick }) => <button key={key} className={`quick-card ${tone}`} onClick={onClick}>
         <span className="quick-icon"><Icon /></span>

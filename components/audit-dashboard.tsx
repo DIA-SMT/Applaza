@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { jsPDF } from "jspdf";
-import { AlertCircle, CalendarDays, Camera, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Download, FileSearch, ListFilter, LoaderCircle, MessageSquarePlus, Route, ShieldCheck, Trash2, TriangleAlert, X } from "lucide-react";
+import { AlertCircle, Archive, BellRing, CalendarDays, Camera, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Download, FileSearch, ListFilter, LoaderCircle, MessageSquarePlus, Route, ShieldCheck, Trash2, TriangleAlert, X } from "lucide-react";
 import type { Provider, SpaceRecord, UserProfile } from "@/types/domain";
 import { buildEstimatedDistanceReport, filterEstimatedDistanceReport, findMostProductiveDistanceDay, formatEstimatedKm, type EstimatedDistanceReport } from "@/lib/estimated-distance";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
@@ -10,26 +10,14 @@ import { MSG_SERVICE_UNAVAILABLE, userErrorMessage } from "@/lib/user-messages";
 import { photoTypeLabel } from "@/lib/photo-label";
 import { formatEvidenceDay, wasUploadedLate } from "@/lib/evidence-date";
 import { createBrandedPdf, downloadPdfFile, drawPdfHeader, drawPdfInfoBox, fitPdfText, setPdfFont } from "@/lib/branded-pdf";
+import { buildAudit, isInMonth, type ControlRecord, type ControlValue, type ProviderRow } from "@/lib/audit-report";
+import { chunk, fitImage, loadPhotoForPdf, type PdfPhoto } from "@/lib/pdf-photos";
+import { dueArchiveMonths, dueSemesterLabels } from "@/lib/photo-archive";
+import { PhotoArchiveGallery } from "./photo-archive-gallery";
 import { DistanceReportContent, formatDistanceDay } from "./distance-report-content";
 import { ShowMoreButton, useShowMore } from "./show-more";
 
-type ControlValue = "si" | "no" | null;
-type ControlRecord = {
-  id: string;
-  provider_id: string;
-  green_space_id: string;
-  period_month: string;
-  control_1: ControlValue;
-  control_1_date: string | null;
-  control_2: ControlValue;
-  control_2_date: string | null;
-  control_3: ControlValue;
-  control_3_date: string | null;
-  created_at?: string;
-  updated_at?: string;
-};
 type MetricKey = "assigned" | "reviewed" | "observed" | "evidence" | "distance";
-type ProviderRow = ReturnType<typeof buildAudit>["providerRows"][number];
 type AuditObservation = {
   id: string;
   green_space_id: string;
@@ -42,9 +30,8 @@ type AuditObservation = {
 type AuditObservationItem = AuditObservation & { space?: SpaceRecord };
 type PhotoViewerItem = { id: string; url: string; type: string; createdAt: string; uploadedAt?: string | null; title: string; subtitle: string };
 type PhotoViewerState = { items: PhotoViewerItem[]; index: number };
-const controlKeys = ["control_1", "control_2", "control_3"] as const;
 
-export function AuditDashboard({ spaces, providers, currentUser, userProfiles, onPhotoDeleted, mode = "audit" }: { spaces: SpaceRecord[]; providers: Provider[]; currentUser: UserProfile; userProfiles: UserProfile[]; onPhotoDeleted?: (photoId: string) => void; mode?: "audit" | "reports" }) {
+export function AuditDashboard({ spaces, providers, currentUser, userProfiles, onPhotoDeleted, onPhotosArchived, mode = "audit" }: { spaces: SpaceRecord[]; providers: Provider[]; currentUser: UserProfile; userProfiles: UserProfile[]; onPhotoDeleted?: (photoId: string) => void; onPhotosArchived?: (photoIds: string[]) => void; mode?: "audit" | "reports" }) {
   const [month, setMonth] = useState(currentMonth());
   const [records, setRecords] = useState<ControlRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,6 +48,13 @@ export function AuditDashboard({ spaces, providers, currentUser, userProfiles, o
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [archivedMonths, setArchivedMonths] = useState<string[]>([]);
+  const [requestedArchive, setRequestedArchive] = useState<string | null>(null);
+  const archiveRef = useRef<HTMLElement>(null);
+  const showArchive = mode === "audit" && (currentUser.role === "admin" || currentUser.role === "auditor");
+  const dueArchive = useMemo(() => showArchive ? dueArchiveMonths(spaces.flatMap((space) => space.photos)) : [], [showArchive, spaces]);
+  const handleArchivesChange = useCallback((months: string[]) => setArchivedMonths(months), []);
+  const handleArchiveRequestHandled = useCallback(() => setRequestedArchive(null), []);
   const canDeletePhotos = mode === "audit" && (currentUser.role === "admin" || currentUser.role === "supervisor" || currentUser.role === "auditor");
 
   useEffect(() => {
@@ -223,6 +217,11 @@ export function AuditDashboard({ spaces, providers, currentUser, userProfiles, o
     setPhotoViewer(undefined);
   }
 
+  function goToArchive(openMonth?: string) {
+    if (openMonth) setRequestedArchive(openMonth);
+    archiveRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+
   function changeMonth(direction: -1 | 1) {
     const date = new Date(`${month}-01T12:00:00`);
     date.setMonth(date.getMonth() + direction);
@@ -285,6 +284,8 @@ export function AuditDashboard({ spaces, providers, currentUser, userProfiles, o
     </section>
 
     {error && <div className="dashboard-error"><TriangleAlert size={18} /><div><strong>Revision limitada</strong><span>{error}</span></div></div>}
+    {dueArchive.length > 0 && <div className="archive-notice" role="status"><BellRing size={18} /><div><strong>Hay un semestre para archivar</strong><span>{dueArchive.reduce((total, item) => total + item.photos, 0)} fotos de {dueSemesterLabels(dueArchive).join(" y ")} esperan su informe mensual.</span></div><button onClick={() => goToArchive()}>Ver y archivar</button></div>}
+    {showArchive && archivedMonths.includes(month) && <div className="archive-notice archived"><Archive size={18} /><div><strong>{periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1)} está archivado</strong><span>Sus fotos se guardaron en el informe archivado del mes. Los controles y las observaciones siguen acá.</span></div><button onClick={() => goToArchive(month)}>Ver informe</button></div>}
 
     <div className="audit-stat-grid">
       <AuditStat active={activeMetric === "assigned"} onClick={() => selectMetric("assigned")} icon={ClipboardList} label="Espacios asignados" value={audit.totalRow.spaces} note={`${audit.providersWithSpaces} cooperativas`} />
@@ -387,6 +388,18 @@ export function AuditDashboard({ spaces, providers, currentUser, userProfiles, o
       </div>
       <RecentEvidenceList items={recentEvidence} onOpenPhoto={openPhoto} />
     </section>
+
+    {showArchive && <PhotoArchiveGallery
+      ref={archiveRef}
+      spaces={spaces}
+      providers={providers}
+      userProfiles={userProfiles}
+      currentUser={currentUser}
+      requestedMonth={requestedArchive}
+      onRequestHandled={handleArchiveRequestHandled}
+      onArchivesChange={handleArchivesChange}
+      onPhotosArchived={(photoIds) => onPhotosArchived?.(photoIds)}
+    />}
 
     <section className="audit-panel">
       <div className="audit-panel-title">
@@ -575,102 +588,6 @@ function RecentEvidenceList({ items, onOpenPhoto }: { items: Array<{ id: string;
   </div>;
 }
 
-function buildAudit(spaces: SpaceRecord[], providers: Provider[], records: ControlRecord[], month: string) {
-  const spacesById = new Map(spaces.map((space) => [space.id, space]));
-  const providerById = new Map(providers.map((provider) => [provider.id, provider]));
-  const reviewedRecords = records.filter(hasAnyControl);
-  const reviewedSpaceIds = new Set(reviewedRecords.map((record) => record.green_space_id));
-  const photoDates = spaces.flatMap((space) => space.photos.filter((photo) => isInMonth(photo.created_at, month)).map((photo) => photo.created_at)).sort((left, right) => right.localeCompare(left));
-  const recordsByProvider = new Map<string, ControlRecord[]>();
-  const recordsBySpace = new Map<string, ControlRecord>();
-
-  for (const record of records) {
-    const current = recordsByProvider.get(record.provider_id) ?? [];
-    current.push(record);
-    recordsByProvider.set(record.provider_id, current);
-    recordsBySpace.set(record.green_space_id, record);
-  }
-
-  const providersWithAssignedSpaces = providers
-    .map((provider) => ({ provider, assignedSpaces: spaces.filter((space) => space.provider?.id === provider.id) }))
-    .filter((row) => row.assignedSpaces.length > 0);
-
-  const providerRows = providersWithAssignedSpaces.map(({ provider, assignedSpaces }) => buildProviderRow(provider, assignedSpaces, recordsByProvider.get(provider.id) ?? [], recordsBySpace, month))
-    .sort((left, right) => right.negative - left.negative || right.pending - left.pending || left.provider.name.localeCompare(right.provider.name));
-
-  const totalProvider: Provider = { id: "all", name: "Todas las cooperativas", contact_name: "", phone: "", email: "", active: true, created_at: "", updated_at: "" };
-  const totalRow = buildProviderRow(totalProvider, spaces, records, recordsBySpace, month);
-  const negativeControls = countControls(records, "no");
-  const coverage = spaces.length ? Math.round((reviewedSpaceIds.size / spaces.length) * 100) : 0;
-
-  const activity = reviewedRecords.slice(0, 8).map((record) => {
-    const space = spacesById.get(record.green_space_id);
-    const provider = providerById.get(record.provider_id);
-    const positive = controlKeys.filter((key) => record[key] === "si").length;
-    const negative = controlKeys.filter((key) => record[key] === "no").length;
-    return {
-      id: record.id,
-      spaceName: space?.name ?? "Espacio sin identificar",
-      providerName: provider?.name ?? "Cooperativa sin identificar",
-      summary: `${positive} si - ${negative} no`,
-      date: record.updated_at ?? record.created_at ?? record.period_month,
-    };
-  });
-
-  return {
-    totalRow,
-    reviewedSpaces: reviewedSpaceIds.size,
-    coverage,
-    negativeControls,
-    latestPhoto: photoDates[0],
-    providersWithSpaces: providersWithAssignedSpaces.length,
-    providerRows,
-    activity,
-  };
-}
-
-function buildProviderRow(provider: Provider, assignedSpaces: SpaceRecord[], providerRecords: ControlRecord[], recordsBySpace: Map<string, ControlRecord>, month: string) {
-  const reviewed = new Set(providerRecords.filter(hasAnyControl).map((record) => record.green_space_id)).size;
-  const pending = Math.max(assignedSpaces.length - reviewed, 0);
-  const negative = countControls(providerRecords, "no");
-  const photos = assignedSpaces.reduce((total, space) => total + space.photos.filter((photo) => isInMonth(photo.created_at, month)).length, 0);
-  const surface = assignedSpaces.reduce((total, space) => total + (space.surface_m2 ?? 0), 0);
-  const status = negative > 0 ? "Observado" : pending > 0 ? "Pendiente" : "Al dia";
-  const statusTone = negative > 0 ? "danger" : pending > 0 ? "pending" : "ok";
-  const spacesDetail = assignedSpaces.map((space) => {
-    const record = recordsBySpace.get(space.id);
-    const controls = record ? controlKeys.map((key) => record[key]) : [null, null, null];
-    const controlDates = record ? [record.control_1_date, record.control_2_date, record.control_3_date] : [null, null, null];
-    const dates = controlDates.filter(Boolean) as string[];
-    const monthlyPhotos = space.photos
-      .filter((photo) => isInMonth(photo.created_at, month))
-      .sort((left, right) => right.created_at.localeCompare(left.created_at));
-
-    return {
-      id: space.id,
-      name: space.name,
-      neighborhood: space.neighborhood,
-      surface: space.surface_m2 ?? 0,
-      controls,
-      isReviewed: controls.some(Boolean),
-      hasObservation: controls.some((control) => control === "no"),
-      photos: monthlyPhotos.length,
-      photoItems: monthlyPhotos.map((photo) => ({
-        id: photo.id,
-        url: photo.image_url,
-        type: photo.photo_type,
-        createdAt: photo.created_at,
-        uploadedAt: photo.uploaded_at,
-      })),
-      providerName: space.provider?.name ?? (provider.id === "all" ? "Sin cooperativa" : provider.name),
-      controlDates,
-      date: dates.at(-1) ?? record?.updated_at ?? null,
-    };
-  }).sort((left, right) => Number(right.hasObservation) - Number(left.hasObservation) || Number(!left.isReviewed) - Number(!right.isReviewed) || left.name.localeCompare(right.name));
-
-  return { provider, title: provider.name, spaces: assignedSpaces.length, surface, reviewed, pending, negative, photos, status, statusTone, spacesDetail };
-}
-
 function buildReportView(report: ProviderRow, metric: MetricKey) {
   if (metric === "reviewed") {
     const spacesDetail = report.spacesDetail.filter((space) => space.isReviewed);
@@ -708,14 +625,6 @@ function buildReportView(report: ProviderRow, metric: MetricKey) {
     empty: "No hay espacios asignados para esta seleccion.",
     spacesDetail: report.spacesDetail,
   };
-}
-
-function countControls(records: ControlRecord[], value: "si" | "no") {
-  return records.reduce((total, record) => total + controlKeys.filter((key) => record[key] === value).length, 0);
-}
-
-function hasAnyControl(record: ControlRecord) {
-  return controlKeys.some((key) => record[key] === "si" || record[key] === "no");
 }
 
 async function downloadAuditPdf({ filterTitle, month, period, report, currentUser }: { filterTitle: string; month: string; period: string; report: ProviderRow; currentUser: UserProfile }) {
@@ -1096,64 +1005,6 @@ function drawDistanceTableHeader(doc: jsPDF, y: number) {
   doc.text("Distancia", 792, y + 11, { align: "right" });
 }
 
-type PdfPhoto = {
-  dataUrl: string;
-  width: number;
-  height: number;
-  url: string;
-  type: string;
-  createdAt: string;
-  spaceName: string;
-  providerName: string;
-  neighborhood: string;
-};
-
-async function loadPhotoForPdf(photo: Omit<PdfPhoto, "dataUrl" | "width" | "height">): Promise<PdfPhoto | null> {
-  try {
-    const response = await fetch(photo.url);
-    const blob = await response.blob();
-    const imageUrl = URL.createObjectURL(blob);
-    const image = await loadImage(imageUrl);
-    const maxSide = 1100;
-    const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(imageUrl);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-    return { ...photo, width: canvas.width, height: canvas.height, dataUrl };
-  } catch {
-    return null;
-  }
-}
-
-function loadImage(src: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = reject;
-    image.src = src;
-  });
-}
-
-function fitImage(imageWidth: number, imageHeight: number, boxWidth: number, boxHeight: number) {
-  const scale = Math.min(boxWidth / imageWidth, boxHeight / imageHeight);
-  const width = imageWidth * scale;
-  const height = imageHeight * scale;
-  return { width, height, x: (boxWidth - width) / 2, y: (boxHeight - height) / 2 };
-}
-
-function chunk<T>(items: T[], size: number) {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) chunks.push(items.slice(index, index + size));
-  return chunks;
-}
-
 function pdfText(value: string | number | null | undefined) {
   return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -1193,10 +1044,6 @@ function periodRange(month: string) {
 
 function slug(value: string) {
   return pdfText(value).replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "auditoria";
-}
-
-function isInMonth(value: string, month: string) {
-  return value.slice(0, 7) === month;
 }
 
 function groupPhotosByDate<T extends { createdAt: string }>(photos: T[]) {
