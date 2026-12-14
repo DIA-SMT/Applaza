@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "leaflet/dist/leaflet.css";
+import "./theme-palette.css";
 import "./globals.css";
 import { PwaRegister } from "@/components/pwa-register";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: "Applaza | Gestión de espacios verdes",
@@ -22,5 +24,10 @@ const display = localFont({
 });
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="es" className={display.variable}><body>{children}<PwaRegister /></body></html>;
+  // El tema se pone en <html> antes de pintar (lib/theme.ts), así que data-theme no viene del
+  // servidor: suppressHydrationWarning evita el aviso de React por ese atributo.
+  return <html lang="es" className={display.variable} suppressHydrationWarning>
+    <head><script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} /></head>
+    <body>{children}<PwaRegister /></body>
+  </html>;
 }
