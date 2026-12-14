@@ -14,7 +14,10 @@ export type PdfPhoto = {
 
 export async function loadPhotoForPdf(photo: Omit<PdfPhoto, "dataUrl" | "width" | "height">): Promise<PdfPhoto | null> {
   try {
-    const response = await fetch(photo.url);
+    // Sin caché: si la foto ya se mostró en un <img>, el navegador guardó una respuesta sin los
+    // encabezados CORS (el servidor solo los manda si hay Origin) y fetch la rechazaría.
+    const response = await fetch(photo.url, { cache: "no-store" });
+    if (!response.ok) return null;
     const blob = await response.blob();
     const imageUrl = URL.createObjectURL(blob);
     const image = await loadImage(imageUrl);
