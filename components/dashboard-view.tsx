@@ -6,6 +6,7 @@ import { CityLockup } from "./city-lockup";
 import { MascotaApplaza } from "./mascota-applaza";
 import { EvidenceCarousel, type CarouselPhoto } from "./evidence-carousel";
 import { ShowMoreButton, useShowMore } from "./show-more";
+import { ThemeToggle } from "./theme-toggle";
 import type { MaintenancePhoto, MaintenanceTask, Provider, SpaceRecord, UserProfile } from "@/types/domain";
 import { buildEstimatedDistanceReport, formatEstimatedKm, type EstimatedDistanceReport } from "@/lib/estimated-distance";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
@@ -133,15 +134,17 @@ export function DashboardView({ initialSpaces, providers, currentUser, userProfi
         <div><strong>Migue de Applaza</strong><span>Tu asistente para el cuidado de los espacios verdes.</span></div>
         <MascotaApplaza variant="avatar" size={86} decorative />
       </div>
+      <ThemeToggle className="mobile-nav-theme" withLabel />
       <div className="mobile-nav-user"><span>{currentUser.full_name.slice(0, 2).toUpperCase()}</span><div><strong>{currentUser.full_name}</strong><small>{roleLabel(currentUser.role)}</small></div></div>
       <button className="mobile-nav-signout" onClick={signOut}><LogOut size={16} />Cerrar sesión</button>
     </aside>
 
-    <main className="main">
+    <main className="main" data-hoja>
       <header className="topbar">
         <div className="topbar-title"><span>San Miguel de Tucumán</span><strong>{viewTitle(view, currentUser.role)}</strong></div>
         <button className="topbar-lockup" onClick={() => changeView(isAuditorOnly ? "audit" : "dashboard")} aria-label="Applaza, ir al inicio"><CityLockup priority /></button>
         <div className="topnav"><AppNav view={view} onChange={changeView} role={currentUser.role} alert={dueArchive.length > 0} /></div>
+        <ThemeToggle className="topbar-theme" />
         <div className="user"><span>{currentUser.full_name.slice(0, 2).toUpperCase()}</span><div><strong>{currentUser.full_name}</strong><small>{roleLabel(currentUser.role)}</small></div><button className="logout-button" onClick={signOut} title="Cerrar sesión" aria-label="Cerrar sesión"><LogOut size={17} /></button></div>
         <button ref={menuButtonRef} className="mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Abrir menú" aria-expanded={mobileNavOpen} aria-controls="menu-movil"><Menu size={19} /><span>Menú</span></button>
       </header>
