@@ -198,3 +198,11 @@ export function migueLabel(migue: MigueSnapshot | null) {
   const status = MIGUE_STATUS_LABEL[migue.status ?? "rechazado"] ?? migue.status;
   return migue.score == null ? `Migue: ${status}` : `Migue: ${status} (${migue.score}/100)`;
 }
+
+/** Fecha dd/mm/aaaa de una marca de tiempo guardada; nunca rompe la pantalla si viene mal formada. */
+export function formatArchiveDate(value: string | null | undefined) {
+  if (!value) return "-";
+  // Postgres puede escribir la zona como "+00"; el navegador solo entiende "+00:00".
+  const date = new Date(value.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"));
+  return Number.isNaN(date.getTime()) ? "-" : new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
+}

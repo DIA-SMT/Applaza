@@ -3,7 +3,7 @@
 import { createBrandedPdf, downloadPdfFile, drawPdfHeader, drawPdfInfoBox, fitPdfText, setPdfFont } from "@/lib/branded-pdf";
 import { chunk, fitImage, loadPhotoForPdf, type PdfPhoto } from "@/lib/pdf-photos";
 import { photoTypeLabel } from "@/lib/photo-label";
-import { MIGUE_STATUS_LABEL, migueLabel, type ArchiveSummary, type ArchivedPhoto } from "@/lib/photo-archive";
+import { MIGUE_STATUS_LABEL, formatArchiveDate, migueLabel, type ArchiveSummary, type ArchivedPhoto } from "@/lib/photo-archive";
 
 type Options = {
   summary: ArchiveSummary;
@@ -26,7 +26,7 @@ export async function downloadArchivePdf({ summary, photos, urls, archivedAt, ar
   const margin = 36;
   const period = formatMonth(summary.month);
   const filterTitle = provider ?? "Todas las cooperativas";
-  const issuedAt = formatDate(new Date().toISOString());
+  const issuedAt = formatArchiveDate(new Date().toISOString());
   const providers = provider ? summary.providers.filter((row) => row.name === provider) : summary.providers;
   const observations = provider ? summary.observations.filter((row) => row.providerName === provider) : summary.observations;
   const selectedPhotos = provider ? photos.filter((photo) => photo.providerName === provider) : photos;
@@ -39,7 +39,7 @@ export async function downloadArchivePdf({ summary, photos, urls, archivedAt, ar
   function startPage(title = "Informe mensual de evidencias") {
     if (page > 0) doc.addPage();
     page += 1;
-    drawPdfHeader(doc, logo, { title, subtitle: `${period} | ${filterTitle}`, page, rightLabel: `Archivado ${formatDate(archivedAt)}` });
+    drawPdfHeader(doc, logo, { title, subtitle: `${period} | ${filterTitle}`, page, rightLabel: `Archivado ${formatArchiveDate(archivedAt)}` });
     y = 108;
   }
 
@@ -48,7 +48,7 @@ export async function downloadArchivePdf({ summary, photos, urls, archivedAt, ar
   doc.text("Resumen del mes", margin, y);
   y += 12;
   drawPdfInfoBox(doc, margin, y, 150, "Periodo", period);
-  drawPdfInfoBox(doc, margin + 158, y, 150, "Archivado el", formatDate(archivedAt));
+  drawPdfInfoBox(doc, margin + 158, y, 150, "Archivado el", formatArchiveDate(archivedAt));
   drawPdfInfoBox(doc, margin + 316, y, 190, "Archivado por", archivedBy ?? "-");
   drawPdfInfoBox(doc, margin + 514, y, 120, "Emitido el", issuedAt);
   drawPdfInfoBox(doc, margin + 642, y, 128, "Emitido por", issuedBy);
@@ -130,7 +130,7 @@ export async function downloadArchivePdf({ summary, photos, urls, archivedAt, ar
       doc.text(fitPdfText(doc, observation.spaceName, width - margin * 2 - 150), margin + 10, y + 15);
       setPdfFont(doc, 7, false, "#65758b");
       doc.text(fitPdfText(doc, `${observation.providerName} | ${observation.neighborhood || "Sin barrio"}`, width - margin * 2 - 150), margin + 10, y + 27);
-      doc.text(formatDate(observation.createdAt), width - margin - 10, y + 15, { align: "right" });
+      doc.text(formatArchiveDate(observation.createdAt), width - margin - 10, y + 15, { align: "right" });
       setPdfFont(doc, 7.5, false, "#26384f");
       lines.forEach((line, index) => doc.text(line, margin + 10, y + 40 + index * 10));
       y += rowHeight + 8;
@@ -185,7 +185,7 @@ function drawBookCard(doc: Awaited<ReturnType<typeof createBrandedPdf>>["doc"], 
   setPdfFont(doc, 6.7, false, "#65758b");
   doc.text(fitPdfText(doc, photo.providerName, cardWidth - 16), x + 8, metadataY + 28);
   setPdfFont(doc, 6.7, true, "#0166ff");
-  doc.text(fitPdfText(doc, `${photoTypeLabel(photo.type).toUpperCase()} | ${formatDate(photo.createdAt)} | ${photo.neighborhood}`, cardWidth - 16), x + 8, metadataY + 41);
+  doc.text(fitPdfText(doc, `${photoTypeLabel(photo.type).toUpperCase()} | ${formatArchiveDate(photo.createdAt)} | ${photo.neighborhood}`, cardWidth - 16), x + 8, metadataY + 41);
   setPdfFont(doc, 6.7, false, "#26384f");
   doc.text(fitPdfText(doc, photo.migue, cardWidth - 16), x + 8, metadataY + 54);
 }
@@ -195,9 +195,6 @@ function formatMonth(month: string) {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value));
-}
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat("es-AR").format(Math.round(value));

@@ -5,6 +5,7 @@ import {
   dueArchiveMonths,
   dueSemesterLabels,
   evidenceStoragePath,
+  formatArchiveDate,
   mergeArchivedPhotos,
   migueSnapshot,
   migueTotals,
@@ -97,5 +98,14 @@ describe("Migue", () => {
       photo("c", "3"),
     ]);
     assert.deepEqual(totals, { analyzed: 2, averageScore: 56, byStatus: { satisfactorio: 1, critico: 1 } });
+  });
+});
+
+describe("formatArchiveDate", () => {
+  it("acepta la zona corta de Postgres y no rompe con valores inválidos", () => {
+    assert.equal(formatArchiveDate("2026-10-29T17:15:15.475614+00:00"), "29/10/2026");
+    assert.equal(formatArchiveDate("2026-10-29 17:15:15.475614+00"), "29/10/2026");
+    assert.equal(formatArchiveDate("no es una fecha"), "-");
+    assert.equal(formatArchiveDate(null), "-");
   });
 });

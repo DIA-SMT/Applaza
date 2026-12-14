@@ -8,7 +8,7 @@ import { MSG_SERVICE_UNAVAILABLE } from "@/lib/user-messages";
 import { photoTypeLabel } from "@/lib/photo-label";
 import { downloadArchivePdf } from "@/lib/archive-pdf";
 import { archiveMonths, type ArchiveMonthResult, type ArchiveProgress } from "@/lib/photo-archive-runner";
-import { ARCHIVE_BUCKET, dueArchiveMonths, dueSemesterLabels, migueLabel, type ArchivedPhoto, type PhotoArchiveListItem } from "@/lib/photo-archive";
+import { ARCHIVE_BUCKET, dueArchiveMonths, dueSemesterLabels, migueLabel, formatArchiveDate, type ArchivedPhoto, type PhotoArchiveListItem } from "@/lib/photo-archive";
 import { ShowMoreButton, useShowMore } from "./show-more";
 
 // Galería de informes mensuales archivados (Auditoría) y cierre semestral de evidencias.
@@ -188,7 +188,7 @@ export const PhotoArchiveGallery = forwardRef<HTMLElement, Props>(function Photo
               <span>{formatMonth(month)}</span>
               <strong>{item.summary.totals.spaces} espacios · {item.summary.totals.providers} cooperativas</strong>
               <small>{item.summary.totals.reviewed} controlados · {item.summary.observations.length} observaciones{item.summary.migue.analyzed ? ` · Migue ${item.summary.migue.averageScore ?? "-"}/100` : ""}</small>
-              <small>Archivado el {formatDate(item.updated_at)}{item.archived_by_name ? ` por ${item.archived_by_name}` : ""}</small>
+              <small>Archivado el {formatArchiveDate(item.updated_at)}{item.archived_by_name ? ` por ${item.archived_by_name}` : ""}</small>
               <em>Ver informe</em>
             </div>
           </button>
@@ -295,7 +295,7 @@ function ArchiveDetail({ opened, currentUser, onClose }: { opened: OpenedArchive
               {urls.get(photo.path) ? <img src={urls.get(photo.path)} alt={`${photo.spaceName} - ${photoTypeLabel(photo.type)}`} loading="lazy" /> : <span className="archive-missing"><Camera size={20} /></span>}
             </button>
             <figcaption>
-              <span>{photoTypeLabel(photo.type)} · {formatDate(photo.createdAt)}</span>
+              <span>{photoTypeLabel(photo.type)} · {formatArchiveDate(photo.createdAt)}</span>
               {photo.migue && <MigueChip photo={photo} />}
             </figcaption>
           </figure>)}
@@ -317,7 +317,7 @@ function ArchiveDetail({ opened, currentUser, onClose }: { opened: OpenedArchive
         <div className="photo-lightbox-bar">
           <div>
             <strong>{viewerPhoto.spaceName}</strong>
-            <span>{photoTypeLabel(viewerPhoto.type)} · {formatDate(viewerPhoto.createdAt)} · {viewerPhoto.providerName}{viewerPhoto.uploadedByName ? ` · cargada por ${viewerPhoto.uploadedByName}` : ""}</span>
+            <span>{photoTypeLabel(viewerPhoto.type)} · {formatArchiveDate(viewerPhoto.createdAt)} · {viewerPhoto.providerName}{viewerPhoto.uploadedByName ? ` · cargada por ${viewerPhoto.uploadedByName}` : ""}</span>
             <span>{migueLabel(viewerPhoto.migue)}{viewerPhoto.migue?.review ? ` · revisado: ${viewerPhoto.migue.review}` : ""}</span>
           </div>
           <div className="photo-lightbox-actions">
@@ -367,9 +367,6 @@ function formatMonth(month: string) {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value));
-}
 
 function formatBytes(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
